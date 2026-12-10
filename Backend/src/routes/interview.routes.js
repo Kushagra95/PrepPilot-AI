@@ -1,4 +1,6 @@
+
 const express = require("express")
+
 const authMiddleware = require("../middlewares/auth.middleware")
 const interviewController = require("../controllers/interview.controller")
 const upload = require("../middlewares/file.middleware")
@@ -6,37 +8,77 @@ const upload = require("../middlewares/file.middleware")
 const interviewRouter = express.Router()
 
 
+// ==========================================
+// GENERATE INTERVIEW REPORT
+// ==========================================
 
 /**
  * @route POST /api/interview/
- * @description generate new interview report on the basis of user self description,resume pdf and job description.
- * @access private
+ * @description Generate an interview report using resume, self-description and job description.
+ * @access Private
  */
-interviewRouter.post("/", authMiddleware.authUser, upload.single("resume"), interviewController.generateInterViewReportController)
+
+interviewRouter.post(
+    "/",
+    authMiddleware.authUser,
+    upload.single("resume"),
+    interviewController.generateInterViewReportController
+)
+
+
+// ==========================================
+// GET INTERVIEW REPORT BY ID
+// ==========================================
 
 /**
  * @route GET /api/interview/report/:interviewId
- * @description get interview report by interviewId.
- * @access private
+ * @description Get a specific interview report.
+ * @access Private
  */
-interviewRouter.get("/report/:interviewId", authMiddleware.authUser, interviewController.getInterviewReportByIdController)
 
+interviewRouter.get(
+    "/report/:interviewId",
+    authMiddleware.authUser,
+    interviewController.getInterviewReportByIdController
+)
+
+
+// ==========================================
+// GET ALL INTERVIEW REPORTS
+// ==========================================
 
 /**
  * @route GET /api/interview/
- * @description get all interview reports of logged in user.
- * @access private
+ * @description Get all interview reports of the logged-in user.
+ * @access Private
  */
-interviewRouter.get("/", authMiddleware.authUser, interviewController.getAllInterviewReportsController)
 
+interviewRouter.get(
+    "/",
+    authMiddleware.authUser,
+    interviewController.getAllInterviewReportsController
+)
+
+
+// ==========================================
+// GENERATE RESUME PDF
+// ==========================================
 
 /**
- * @route GET /api/interview/resume/pdf
- * @description generate resume pdf on the basis of user self description, resume content and job description.
- * @access private
+ * @route POST /api/interview/resume/pdf/:interviewReportId
+ * @description Generate a resume PDF using the selected interview report.
+ * @access Private
  */
-interviewRouter.post("/resume/pdf/:interviewReportId", authMiddleware.authUser, interviewController.generateResumePdfController)
+
+interviewRouter.post(
+    "/resume/pdf/:interviewReportId",
+    authMiddleware.authUser,
+    interviewController.generateResumePdfController
+)
 
 
+// ==========================================
+// EXPORT ROUTER
+// ==========================================
 
 module.exports = interviewRouter
