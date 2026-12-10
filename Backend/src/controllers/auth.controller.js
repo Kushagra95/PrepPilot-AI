@@ -1,11 +1,19 @@
+
 const userModel = require("../models/user.model")
 const bcrypt = require("bcryptjs")
 const jwt = require("jsonwebtoken")
 const tokenBlacklistModel = require("../models/blacklist.model")
 
+// Cookie configuration for local and production environments
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
+}
+
 /**
  * @name registerUserController
- * @description register a new user, expects username, email and password in the request body
+ * @description Register a new user
  * @access Public
  */
 async function registerUserController(req, res) {
@@ -19,7 +27,7 @@ async function registerUserController(req, res) {
     }
 
     const isUserAlreadyExists = await userModel.findOne({
-        $or: [ { username }, { email } ]
+        $or: [{ username }, { email }]
     })
 
     if (isUserAlreadyExists) {
@@ -42,8 +50,7 @@ async function registerUserController(req, res) {
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token)
-
+    res.cookie("token", token, cookieOptions)
 
     res.status(201).json({
         message: "User registered successfully",
@@ -53,13 +60,12 @@ async function registerUserController(req, res) {
             email: user.email
         }
     })
-
 }
 
 
 /**
  * @name loginUserController
- * @description login a user, expects email and password in the request body
+ * @description Login an existing user
  * @access Public
  */
 async function loginUserController(req, res) {
@@ -88,7 +94,8 @@ async function loginUserController(req, res) {
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token)
+    res.cookie("token", token, cookieOptions)
+
     res.status(200).json({
         message: "User loggedIn successfully.",
         user: {
@@ -102,33 +109,33 @@ async function loginUserController(req, res) {
 
 /**
  * @name logoutUserController
- * @description clear token from user cookie and add the token in blacklist
- * @access public
+ * @description Clear token and add it to blacklist
+ * @access Public
  */
 async function logoutUserController(req, res) {
+
     const token = req.cookies.token
 
     if (token) {
         await tokenBlacklistModel.create({ token })
     }
 
-    res.clearCookie("token")
+    res.clearCookie("token", cookieOptions)
 
     res.status(200).json({
         message: "User logged out successfully"
     })
 }
 
+
 /**
  * @name getMeController
- * @description get the current logged in user details.
- * @access private
+ * @description Get current logged-in user details
+ * @access Private
  */
 async function getMeController(req, res) {
 
     const user = await userModel.findById(req.user.id)
-
-
 
     res.status(200).json({
         message: "User details fetched successfully",
@@ -138,9 +145,7 @@ async function getMeController(req, res) {
             email: user.email
         }
     })
-
 }
-
 
 
 module.exports = {
