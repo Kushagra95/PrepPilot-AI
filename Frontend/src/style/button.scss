@@ -14,6 +14,21 @@
         color: white;
     }
 
+    &.secondary-button{
+        background-color: #1c2230;
+        color: #e6edf3;
+        border: 1px solid #2a3348;
+
+        &:hover{
+            background-color: #252d3f;
+        }
+    }
+
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
     &:active{
         transform: scale(0.9);
     }

@@ -1,4 +1,3 @@
-
 import {
     getAllInterviewReports,
     generateInterviewReport,
@@ -6,8 +5,8 @@ import {
     generateResumePdf
 } from "../services/interview.api"
 
-import { useContext, useEffect } from "react"
-import { InterviewContext } from "../interview.context"
+import { useCallback, useContext, useEffect } from "react"
+import { InterviewContext } from "../interviewContext"
 import { useParams } from "react-router"
 
 
@@ -23,21 +22,30 @@ export const useInterview = () => {
     const {
         loading,
         setLoading,
+        reportsLoading,
+        setReportsLoading,
+        pdfLoading,
+        setPdfLoading,
         report,
         setReport,
         reports,
-        setReports
+        setReports,
+        error,
+        setError,
+        pdfError,
+        setPdfError
     } = context
 
 
     // Generate Interview Report
-    const generateReport = async ({
+    const generateReport = useCallback(async ({
         jobDescription,
         selfDescription,
         resumeFile
     }) => {
 
         setLoading(true)
+        setError(null)
 
         try {
 
@@ -55,28 +63,30 @@ export const useInterview = () => {
 
             return response.interviewReport
 
-        } catch (error) {
+        } catch (err) {
 
-            console.error("Generate Interview Report Error:", error)
+            console.error("Generate Interview Report Error:", err)
+            setError(err?.response?.data?.message || err?.message || "Failed to generate interview report.")
 
-            throw error
+            throw err
 
         } finally {
 
             setLoading(false)
 
         }
-    }
+    }, [setError, setLoading, setReport])
 
 
     // Get Interview Report By ID
-    const getReportById = async (interviewId) => {
+    const getReportById = useCallback(async (id) => {
 
         setLoading(true)
+        setError(null)
 
         try {
 
-            const response = await getInterviewReportById(interviewId)
+            const response = await getInterviewReportById(id)
 
             if (!response?.interviewReport) {
                 throw new Error("Interview report not found.")
@@ -86,9 +96,15 @@ export const useInterview = () => {
 
             return response.interviewReport
 
-        } catch (error) {
+        } catch (err) {
 
-            console.error("Get Interview Report Error:", error)
+            console.error("Get Interview Report Error:", err)
+            setReport(null)
+            setError(
+                err?.response?.data?.message ||
+                err?.message ||
+                "Unable to load interview report."
+            )
 
             return null
 
@@ -97,13 +113,13 @@ export const useInterview = () => {
             setLoading(false)
 
         }
-    }
+    }, [setError, setLoading, setReport])
 
 
     // Get All Interview Reports
-    const getReports = async () => {
+    const getReports = useCallback(async () => {
 
-        setLoading(true)
+        setReportsLoading(true)
 
         try {
 
@@ -115,9 +131,9 @@ export const useInterview = () => {
 
             return interviewReports
 
-        } catch (error) {
+        } catch (err) {
 
-            console.error("Get All Interview Reports Error:", error)
+            console.error("Get All Interview Reports Error:", err)
 
             setReports([])
 
@@ -125,16 +141,17 @@ export const useInterview = () => {
 
         } finally {
 
-            setLoading(false)
+            setReportsLoading(false)
 
         }
-    }
+    }, [setReports, setReportsLoading])
 
 
     // Generate and Download Resume PDF
-    const getResumePdf = async (interviewReportId) => {
+    const getResumePdf = useCallback(async (interviewReportId) => {
 
-        setLoading(true)
+        setPdfLoading(true)
+        setPdfError(null)
 
         try {
 
@@ -165,22 +182,41 @@ export const useInterview = () => {
 
             window.URL.revokeObjectURL(url)
 
-        } catch (error) {
+        } catch (err) {
 
-            console.error("Generate Resume PDF Error:", error)
+            console.error("Generate Resume PDF Error:", err)
+            let message = err?.response?.data?.message || "Failed to generate resume PDF. Please try again."
+
+            if (err?.response?.data instanceof Blob) {
+                try {
+                    const text = await err.response.data.text()
+                    const parsed = JSON.parse(text)
+                    if (parsed?.message) {
+                        message = parsed.message
+                    }
+                } catch {
+                    // Fallback to default message
+                }
+            }
+
+            setPdfError(message)
 
         } finally {
 
-            setLoading(false)
+            setPdfLoading(false)
 
         }
-    }
+    }, [setPdfError, setPdfLoading])
 
 
     // Fetch Reports When Component Loads
     useEffect(() => {
 
         if (interviewId) {
+
+            if (report?._id === interviewId) {
+                return
+            }
 
             getReportById(interviewId)
 
@@ -190,13 +226,17 @@ export const useInterview = () => {
 
         }
 
-    }, [interviewId])
+    }, [interviewId, report?._id, getReportById, getReports])
 
 
     return {
         loading,
+        reportsLoading,
+        pdfLoading,
         report,
         reports,
+        error,
+        pdfError,
         generateReport,
         getReportById,
         getReports,

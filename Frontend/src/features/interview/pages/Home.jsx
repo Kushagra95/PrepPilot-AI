@@ -2,52 +2,90 @@
 import React, { useState, useRef } from 'react'
 import "../style/home.scss"
 import { useInterview } from '../hooks/useInterview.js'
+import { useAuth } from '../../auth/hooks/useAuth.js'
 import { useNavigate } from 'react-router'
 
 const Home = () => {
 
-    const { loading, generateReport, reports } = useInterview()
+    const { loading, reportsLoading, generateReport, reports } = useInterview()
+    const { user, handleLogout } = useAuth()
 
     const [ jobDescription, setJobDescription ] = useState("")
     const [ selfDescription, setSelfDescription ] = useState("")
     const [ selectedFile, setSelectedFile ] = useState(null)
     const [ fileError, setFileError ] = useState("")
     const [ generationError, setGenerationError ] = useState("")
+    const [ isDragging, setIsDragging ] = useState(false)
 
     const resumeInputRef = useRef()
 
     const navigate = useNavigate()
 
-    // Handle resume selection and validation
-    const handleResumeChange = (e) => {
-
-        const file = e.target.files[0]
-
+    const validateAndSetResumeFile = (file) => {
         setFileError("")
         setGenerationError("")
 
         if (!file) {
             setSelectedFile(null)
-            return
+            return false
         }
 
-        // Validate PDF file type
-        if (!file.name.toLowerCase().endsWith(".pdf")) {
+        const isPdf =
+            file.type === "application/pdf" ||
+            file.name.toLowerCase().endsWith(".pdf")
+
+        if (!isPdf) {
             setFileError("Please select a PDF file only.")
             setSelectedFile(null)
-            e.target.value = ""
-            return
+            return false
         }
 
-        // Validate maximum file size (3MB)
         if (file.size > 3 * 1024 * 1024) {
             setFileError("Resume size must not exceed 3MB.")
             setSelectedFile(null)
-            e.target.value = ""
-            return
+            return false
         }
 
         setSelectedFile(file)
+        return true
+    }
+
+    // Handle resume selection and validation
+    const handleResumeChange = (e) => {
+        const file = e.target.files[0]
+        const isValid = validateAndSetResumeFile(file)
+        if (!isValid) {
+            e.target.value = ""
+        }
+    }
+
+    // Handle drag-and-drop events
+    const handleDragOver = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setIsDragging(true)
+    }
+
+    const handleDragLeave = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setIsDragging(false)
+    }
+
+    const handleDrop = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setIsDragging(false)
+
+        const file = e.dataTransfer?.files?.[0]
+        if (file) {
+            validateAndSetResumeFile(file)
+        }
+    }
+
+    const onLogoutClick = async () => {
+        await handleLogout()
+        navigate('/login')
     }
 
     // Remove selected resume
@@ -115,6 +153,25 @@ const Home = () => {
 
     return (
         <div className='home-page'>
+
+            {/* Top Bar */}
+            <nav className='home-topbar'>
+                <span className='home-topbar__brand'>
+                    PrepPilot <span className='highlight'>AI</span>
+                </span>
+                <div className='home-topbar__actions'>
+                    {user?.username && (
+                        <span className='home-topbar__user'>Hi, {user.username}</span>
+                    )}
+                    <button
+                        type='button'
+                        className='logout-btn'
+                        onClick={onLogoutClick}
+                    >
+                        Logout
+                    </button>
+                </div>
+            </nav>
 
             {/* Page Header */}
             <header className='page-header'>
@@ -189,10 +246,16 @@ const Home = () => {
 
                             <label className='section-label'>
                                 Upload Resume
-                                <span className='badge badge--best'>Best Results</span>
+                                <span className='badge badge--required'>Required</span>
                             </label>
 
-                            <label className='dropzone' htmlFor='resume'>
+                            <label
+                                className={`dropzone ${isDragging ? 'dropzone--active' : ''}`}
+                                htmlFor='resume'
+                                onDragOver={handleDragOver}
+                                onDragLeave={handleDragLeave}
+                                onDrop={handleDrop}
+                            >
 
                                 <span className='dropzone__icon'>
                                     <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -246,9 +309,9 @@ const Home = () => {
 
                         </div>
 
-                        {/* OR Divider */}
+                        {/* Optional Divider */}
                         <div className='or-divider'>
-                            <span>OR</span>
+                            <span>OPTIONAL</span>
                         </div>
 
                         {/* Quick Self-Description */}
@@ -266,7 +329,7 @@ const Home = () => {
                                 id='selfDescription'
                                 name='selfDescription'
                                 className='panel__textarea panel__textarea--short'
-                                placeholder="Briefly describe your experience, key skills, and years of experience if you don't have a resume handy..."
+                                placeholder="Optionally add extra context about your experience, key skills, or target role..."
                             />
 
                         </div>
@@ -325,37 +388,41 @@ const Home = () => {
             </div>
 
             {/* Recent Reports List */}
-            {reports.length > 0 && (
+            {(reportsLoading || reports.length > 0) && (
 
                 <section className='recent-reports'>
 
                     <h2>My Recent Interview Plans</h2>
 
-                    <ul className='reports-list'>
+                    {reportsLoading ? (
+                        <p className='reports-loading'>Loading recent interview plans...</p>
+                    ) : (
+                        <ul className='reports-list'>
 
-                        {reports.map(report => (
+                            {reports.map(report => (
 
-                            <li
-                                key={report._id}
-                                className='report-item'
-                                onClick={() => navigate(`/interview/${report._id}`)}
-                            >
+                                <li
+                                    key={report._id}
+                                    className='report-item'
+                                    onClick={() => navigate(`/interview/${report._id}`)}
+                                >
 
-                                <h3>{report.title || 'Untitled Position'}</h3>
+                                    <h3>{report.title || 'Untitled Position'}</h3>
 
-                                <p className='report-meta'>
-                                    Generated on {new Date(report.createdAt).toLocaleDateString()}
-                                </p>
+                                    <p className='report-meta'>
+                                        Generated on {new Date(report.createdAt).toLocaleDateString()}
+                                    </p>
 
-                                <p className={`match-score ${report.matchScore >= 80 ? 'score--high' : report.matchScore >= 60 ? 'score--mid' : 'score--low'}`}>
-                                    Match Score: {report.matchScore}%
-                                </p>
+                                    <p className={`match-score ${report.matchScore >= 80 ? 'score--high' : report.matchScore >= 60 ? 'score--mid' : 'score--low'}`}>
+                                        Match Score: {report.matchScore}%
+                                    </p>
 
-                            </li>
+                                </li>
 
-                        ))}
+                            ))}
 
-                    </ul>
+                        </ul>
+                    )}
 
                 </section>
 
@@ -363,11 +430,7 @@ const Home = () => {
 
             {/* Page Footer */}
             <footer className='page-footer'>
-
-                <a href='#'>Privacy Policy</a>
-                <a href='#'>Terms of Service</a>
-                <a href='#'>Help Center</a>
-
+                <span>PrepPilot AI &bull; AI-Powered Interview Preparation</span>
             </footer>
 
         </div>

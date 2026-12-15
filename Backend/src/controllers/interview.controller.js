@@ -1,4 +1,5 @@
 
+const mongoose = require("mongoose")
 const pdfParse = require("pdf-parse")
 const {
     generateInterviewReport,
@@ -32,17 +33,40 @@ async function generateInterViewReportController(req, res) {
             })
         }
 
+        if (jobDescription.trim().length > 5000) {
+            return res.status(400).json({
+                message: "Job description must not exceed 5000 characters."
+            })
+        }
+
 
         // Step 2: Extract text from PDF
         const pdfStartTime = Date.now()
 
-        const resumeContent = await (
-            new pdfParse.PDFParse(
-                Uint8Array.from(req.file.buffer)
-            )
-        ).getText()
+        let resumeText = ""
+        let extractedPageText = ""
+        try {
+            const resumeContent = await (
+                new pdfParse.PDFParse(
+                    Uint8Array.from(req.file.buffer)
+                )
+            ).getText()
+            resumeText = resumeContent?.text || ""
+            extractedPageText = Array.isArray(resumeContent?.pages)
+                ? resumeContent.pages.map((page) => page?.text || "").join("")
+                : resumeText.replace(/--\s*\d+\s+of\s+\d+\s*--/g, "")
+        } catch (pdfError) {
+            console.error("PDF Parsing Error:", pdfError)
+            return res.status(400).json({
+                message: "Unable to read the uploaded PDF file. Please upload a valid PDF."
+            })
+        }
 
-        const resumeText = resumeContent.text
+        if (!extractedPageText.trim()) {
+            return res.status(400).json({
+                message: "Could not extract readable text from the uploaded PDF. Please upload a text-based PDF resume."
+            })
+        }
 
         console.log(
             `[Performance] PDF extraction: ${Date.now() - pdfStartTime} ms`
@@ -110,25 +134,36 @@ async function generateInterViewReportController(req, res) {
  * @description Controller to get interview report by interviewId.
  */
 async function getInterviewReportByIdController(req, res) {
+    try {
+        const { interviewId } = req.params
 
-    const { interviewId } = req.params
+        if (!mongoose.isValidObjectId(interviewId)) {
+            return res.status(400).json({
+                message: "Invalid interview report ID."
+            })
+        }
 
-    const interviewReport = await interviewReportModel.findOne({
-        _id: interviewId,
-        user: req.user.id
-    })
+        const interviewReport = await interviewReportModel.findOne({
+            _id: interviewId,
+            user: req.user.id
+        })
 
-    if (!interviewReport) {
-        return res.status(404).json({
-            message: "Interview report not found."
+        if (!interviewReport) {
+            return res.status(404).json({
+                message: "Interview report not found."
+            })
+        }
+
+        return res.status(200).json({
+            message: "Interview report fetched successfully.",
+            interviewReport
+        })
+    } catch (error) {
+        console.error("Get Interview Report Error:", error)
+        return res.status(500).json({
+            message: "Failed to fetch interview report. Please try again."
         })
     }
-
-    res.status(200).json({
-        message: "Interview report fetched successfully.",
-        interviewReport
-    })
-
 }
 
 
@@ -136,17 +171,22 @@ async function getInterviewReportByIdController(req, res) {
  * @description Controller to get all interview reports of logged in user.
  */
 async function getAllInterviewReportsController(req, res) {
+    try {
+        const interviewReports = await interviewReportModel
+            .find({ user: req.user.id })
+            .sort({ createdAt: -1 })
+            .select("-resume -selfDescription -jobDescription -__v -technicalQuestions -behavioralQuestions -skillGaps -preparationPlan")
 
-    const interviewReports = await interviewReportModel
-        .find({ user: req.user.id })
-        .sort({ createdAt: -1 })
-        .select("-resume -selfDescription -jobDescription -__v -technicalQuestions -behavioralQuestions -skillGaps -preparationPlan")
-
-    res.status(200).json({
-        message: "Interview reports fetched successfully.",
-        interviewReports
-    })
-
+        return res.status(200).json({
+            message: "Interview reports fetched successfully.",
+            interviewReports
+        })
+    } catch (error) {
+        console.error("Get All Interview Reports Error:", error)
+        return res.status(500).json({
+            message: "Failed to fetch interview reports. Please try again."
+        })
+    }
 }
 
 
@@ -154,32 +194,46 @@ async function getAllInterviewReportsController(req, res) {
  * @description Controller to generate resume PDF based on user self description, resume and job description.
  */
 async function generateResumePdfController(req, res) {
+    try {
+        const { interviewReportId } = req.params
 
-    const { interviewReportId } = req.params
+        if (!mongoose.isValidObjectId(interviewReportId)) {
+            return res.status(400).json({
+                message: "Invalid interview report ID."
+            })
+        }
 
-    const interviewReport = await interviewReportModel.findById(interviewReportId)
+        const interviewReport = await interviewReportModel.findOne({
+            _id: interviewReportId,
+            user: req.user.id
+        })
 
-    if (!interviewReport) {
-        return res.status(404).json({
-            message: "Interview report not found."
+        if (!interviewReport) {
+            return res.status(404).json({
+                message: "Interview report not found."
+            })
+        }
+
+        const { resume, jobDescription, selfDescription } = interviewReport
+
+        const pdfBuffer = await generateResumePdf({
+            resume,
+            jobDescription,
+            selfDescription
+        })
+
+        res.set({
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename=resume_${interviewReportId}.pdf`
+        })
+
+        return res.send(pdfBuffer)
+    } catch (error) {
+        console.error("Generate Resume PDF Error:", error)
+        return res.status(500).json({
+            message: "Failed to generate resume PDF. Please try again."
         })
     }
-
-    const { resume, jobDescription, selfDescription } = interviewReport
-
-    const pdfBuffer = await generateResumePdf({
-        resume,
-        jobDescription,
-        selfDescription
-    })
-
-    res.set({
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename=resume_${interviewReportId}.pdf`
-    })
-
-    res.send(pdfBuffer)
-
 }
 
 
